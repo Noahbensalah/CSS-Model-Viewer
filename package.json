@@ -1,0 +1,75 @@
+{
+  "name": "css-model-viewer",
+  "productName": "CSS Model Viewer",
+  "version": "1.8.0",
+  "description": "Visualiseur et éditeur moderne de modèles 3D Counter-Strike: Source",
+  "author": "CSS Model Viewer",
+  "license": "MIT",
+  "private": true,
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc --noEmit && node scripts/build.mjs",
+    "start": "npm run build && electron .",
+    "test": "node scripts/build.mjs --tests && node --test \"dist-tests/*.test.mjs\"",
+    "dist": "npm run build && electron-builder --win nsis --x64",
+    "dist:perso": "tsc --noEmit && node scripts/build.mjs --perso && electron-builder --win nsis --x64 -c.directories.output=release-perso -c.extraMetadata.version=1.8.0-perso"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "lucide": "^1.96.0",
+    "three": "^0.188.0",
+    "typescript": "^7.1.2"
+  },
+  "build": {
+    "appId": "fr.cssmodelviewer.app",
+    "productName": "CSS Model Viewer",
+    "copyright": "CSS Model Viewer",
+    "electronLanguages": [
+      "fr",
+      "en-US"
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico"
+    },
+    "fileAssociations": [
+      {
+        "ext": "mdl",
+        "name": "CSSModelViewer.mdl",
+        "description": "Modèle 3D Source",
+        "role": "Viewer",
+        "icon": "build/icon.ico"
+      }
+    ],
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "CSS Model Viewer",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerLanguages": [
+        "fr_FR"
+      ],
+      "language": "1036",
+      "artifactName": "CSS-Model-Viewer-Installation-${version}.${ext}",
+      "deleteAppDataOnUninstall": false,
+      "include": "build/installer.nsh"
+    }
+  }
+}

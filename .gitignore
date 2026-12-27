@@ -1,0 +1,19 @@
+# Dépendances et fichiers générés
+node_modules/
+/dist/
+/release/
+/release-perso/
+*.exe
+*.blockmap
+*.log
+
+# Fichiers temporaires de test et fichiers du serveur
+/ed/
+/pour-le-serveur/
+
+# Secrets
+.env
+.env.*
+*.pfx
+*.p12
+*.pem

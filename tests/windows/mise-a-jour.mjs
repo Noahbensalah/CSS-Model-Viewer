@@ -51,7 +51,7 @@ async function open(file, port) {
   const exited = new Promise((r) => child.once('exit', r));
   return {
     ev, exited, shot: async (n) => writeFileSync(`essai/${n}.png`, Buffer.from((await send('Page.captureScreenshot')).data, 'base64')),
-    close: async () => { void send('Runtime.evaluate', { expression: 'window.close()' }); await Promise.race([exited, sleep(30000).then(() => { throw new Error('le logiciel ne se ferme pas'); })]); },
+    close: async () => { /* Comme un clic sur la croix. */ execFileSync('powershell', ['-NoProfile', '-Command', `Get-Process -Name '${path.basename(file, '.exe')}' | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { [void]$_.CloseMainWindow() }`]); await Promise.race([exited, sleep(30000).then(() => { throw new Error('le logiciel ne se ferme pas'); })]); },
     settings: () => ev(`(()=>{document.querySelector('.tour')?.remove();[...document.querySelectorAll('.rail button')].find(b=>b.textContent==='Réglages').click();const d=document.querySelector('dialog'),t=d.textContent;d.close();return t})()`),
   };
 }

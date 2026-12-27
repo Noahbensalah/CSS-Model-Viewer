@@ -1,6 +1,8 @@
 # Dépendances et fichiers générés
 node_modules/
 /dist/
+/dist-tests/
+/publication/
 /release/
 /release-perso/
 *.exe
@@ -17,3 +19,5 @@ node_modules/
 *.pfx
 *.p12
 *.pem
+*.key
+/essai/

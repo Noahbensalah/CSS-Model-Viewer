@@ -37,6 +37,13 @@ export function confirmLeave(save: () => Promise<boolean>): Promise<boolean> {
   });
 }
 
+/** Propose d'installer tout de suite la mise à jour déjà téléchargée. */
+export function updateDialog(version: string, install: () => void): void {
+  const d = modal('Mise à jour en attente', h('div.stack', null, h('p', null, `La version ${version} est prête. Elle s’installera toute seule quand vous fermerez le logiciel.`), h('p.hint', null, 'Vous pouvez finir votre modèle tranquillement.')), {
+    footer: [h('button', { onclick: () => d.close() }, 'Plus tard'), h('button.primary', { onclick: () => { d.close(); install(); } }, 'Installer et redémarrer')],
+  });
+}
+
 // ───────────── Textures ─────────────
 
 export type Channel = 'image' | 'couleur' | 'alpha';
@@ -165,6 +172,7 @@ export function helpDialog(app: AppContext): void {
       h('dl.files', null, FILE_HELP.map(([ext, name, text]) => h('div', null, h('dt', null, h('code', null, ext)), h('dd', null, h('strong', null, name), h('span', null, text)))))),
     h('section', null, h('h3', null, 'Modifier un modèle'), h('p.hint', null, 'Cliquez sur une pièce du modèle : des poignées permettent de la déplacer, de la tourner, de la redimensionner ou de la supprimer. Les outils sont à gauche de la vue. Le bouton « Modifier » permet aussi de changer la taille, de sculpter la surface, de remplacer ou recolorer les textures, de placer un chapeau sur un joueur en réglant ses ancrages, de changer le texte QC à la main et de régler la vitesse des animations. Le résultat s’enregistre toujours dans une copie complète : les fichiers du jeu ne sont jamais touchés.')),
     h('section', null, h('h3', null, 'Raccourcis clavier'), h('dl.keys', null, SHORTCUTS.map(([k, v]) => h('div', null, h('dt', null, h('kbd', null, k)), h('dd', null, v))))),
+    h('section', null, h('h3', null, 'Discord'), h('p.hint', null, 'Tant que le logiciel est ouvert, votre profil Discord montre que vous développez des skins, avec le nom du modèle ouvert.')),
     h('section', null, h('h3', null, 'Limites connues'), h('ul', null,
       h('li', null, 'Les reflets utilisent un décor de studio neutre : dans le jeu, ils dépendent de la carte.'),
       h('li', null, 'Ajouter de nouvelles pièces, de nouveaux os ou de nouvelles animations demande un logiciel 3D et une recompilation avec studiomdl.'),
@@ -207,6 +215,8 @@ export function tutorial(done: () => void): void {
 // ───────────── Discord ─────────────
 
 export function discordSettings(app: AppContext): { enabled: boolean; showModel: boolean; status: 'logiciel' | 'modele' } {
+  // Version publique : aucun réglage, l'activité et le nom du modèle sont toujours affichés.
+  if (!__PERSO__) return { enabled: true, showModel: true, status: 'modele' };
   const saved = app.settings.view['discord'] as { enabled?: boolean; hideModel?: boolean; status?: 'logiciel' | 'modele' } | undefined;
   return { enabled: saved?.enabled ?? true, showModel: !saved?.hideModel, status: saved?.status ?? 'logiciel' };
 }
@@ -214,15 +224,13 @@ const DISCORD_STATE: Record<DiscordState, string> = { off: 'Désactivé.', 'no-i
 
 function discordSection(app: AppContext): HTMLElement {
   const o = discordSettings(app), state = h('p.hint');
-  const save = (): void => { app.saveView({ discord: { enabled: o.enabled, hideModel: !o.showModel, ...(__PERSO__ ? { status: o.status } : {}) } }); app.updateDiscord(); void poll(); };
+  const save = (): void => { app.saveView({ discord: { enabled: o.enabled, hideModel: !o.showModel, status: o.status } }); app.updateDiscord(); void poll(); };
   let turn = 0;
   const poll = async (): Promise<void> => { const mine = ++turn; for (let i = 0; i < 60 && mine === turn && (i === 0 || state.isConnected); i++) { state.textContent = DISCORD_STATE[await call('discordState').catch(() => 'off' as const)]; await new Promise((r) => setTimeout(r, 1000)); } };
   void poll();
   return h('section.block', null, h('h3', null, 'Discord'),
     toggle('Afficher mon activité sur Discord', o.enabled, (on) => { o.enabled = on; save(); }),
-    __PERSO__
-      ? select('Je suis en train de', [['logiciel', 'Développer le logiciel'], ['modele', 'Modifier un modèle']], o.status, (v) => { o.status = v; save(); })
-      : h('p.hint', null, 'Votre profil montre « Développe des skins pour Counter-Strike: Source » tant que le logiciel est ouvert.'),
+    select('Je suis en train de', [['logiciel', 'Développer le logiciel'], ['modele', 'Modifier un modèle']], o.status, (v) => { o.status = v; save(); }),
     toggle('Montrer aussi le nom du modèle', o.showModel, (on) => { o.showModel = on; save(); }),
     state);
 }
@@ -244,7 +252,7 @@ export function settingsDialog(app: AppContext): void {
         h('p.hint', null, 'Leurs textures sont aussi utilisées pour afficher les modèles, s’ils contiennent un dossier « materials ».'),
         app.settings.folders.map((f) => h('div.line', null, h('span.mono', null, f), h('button.quiet', { onclick: () => { app.save({ folders: app.settings.folders.filter((x) => x !== f) }); app.refreshPanels(); draw(); } }, 'Retirer'))),
         h('div.actions', null, h('button', { onclick: () => void app.addFolder().then(draw) }, 'Ajouter un dossier…'))),
-      discordSection(app),
+      ...(__PERSO__ ? [discordSection(app)] : []),
       h('section.block', null, h('h3', null, 'Historique'), h('div.line', null, h('span', null, plural(app.settings.recents.length, 'modèle récent', 'modèles récents')),
         h('button.quiet', { disabled: !app.settings.recents.length, onclick: () => { app.save({ recents: [] }); app.refreshPanels(); draw(); } }, 'Effacer l’historique'))));
   };

@@ -14,6 +14,8 @@ import { addAfter, bytesToRaw, editEntry, parseItems, rawToBytes, updateEntry } 
 import { storeBlock } from '../src/editing/storeConfig.ts';
 import { nextName } from '../src/ui/storeExport.ts';
 import { createServer } from 'node:net';
+import { generateKeyPairSync, sign } from 'node:crypto';
+import { signedText, trusted } from '../src/main/updateSignature.ts';
 import { DiscordPresence, encodeFrame } from '../src/main/discord.ts';
 import { decodeTga } from '../src/ui/images.ts';
 
@@ -87,4 +89,15 @@ test('Discord : poignée de main, activité envoyée, identifiant refusé', asyn
   d.bump(); await new Promise((r) => setTimeout(r, 1800)); assert.equal(got[2]!.body.args.activity, null); assert.match(got[3]!.body.args.activity.details, /skins/);
   refuse = true; d.set({ enabled: true, appId: '123456789012345679', model: '' }); await wait(() => d.state === 'bad-id');
   d.set({ enabled: false, appId: '', model: '' }); assert.equal(d.state, 'off'); server.close();
+});
+test('mise à jour : seule une version signée avec la bonne clé est acceptée', () => {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519'), other = generateKeyPairSync('ed25519').publicKey;
+  const b64 = (k: typeof publicKey): string => k.export({ type: 'spki', format: 'der' }).toString('base64'), key = b64(publicKey);
+  const file = { url: 'a.exe', sha512: 'abc' }, info = { version: '1.9.1', files: [file], signature: sign(null, signedText('1.9.1', 'abc'), privateKey).toString('base64') };
+  assert.ok(trusted(info, key));
+  assert.ok(!trusted(info, b64(other)));
+  assert.ok(!trusted({ ...info, version: '1.9.2' }, key));
+  assert.ok(!trusted({ ...info, files: [{ ...file, sha512: 'abd' }] }, key));
+  assert.ok(!trusted({ ...info, files: [file, file] }, key));
+  assert.ok(!trusted({ version: '1.9.1', files: [file] }, key));
 });

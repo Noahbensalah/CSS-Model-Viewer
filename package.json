@@ -1,7 +1,7 @@
 {
   "name": "css-model-viewer",
   "productName": "CSS Model Viewer",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "Visualiseur et éditeur moderne de modèles 3D Counter-Strike: Source",
   "author": "CSS Model Viewer",
   "license": "MIT",
@@ -11,18 +11,21 @@
     "build": "tsc --noEmit && node scripts/build.mjs",
     "start": "npm run build && electron .",
     "test": "node scripts/build.mjs --tests && node --test \"dist-tests/*.test.mjs\"",
-    "dist": "npm run build && electron-builder --win nsis --x64",
-    "dist:perso": "tsc --noEmit && node scripts/build.mjs --perso && electron-builder --win nsis --x64 -c.directories.output=release-perso -c.extraMetadata.version=1.8.0-perso"
+    "dist": "npm run build && electron-builder --win nsis --x64 --publish never",
+    "dist:perso": "tsc --noEmit && node scripts/build.mjs --perso && electron-builder --win nsis --x64 --publish never --config electron-builder.perso.cjs",
+    "publier": "npm test && npm run dist && node scripts/publier.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/three": "^0.188.0",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
+    "electron-updater": "^6.8.11",
     "esbuild": "^0.28.2",
     "lucide": "^1.96.0",
     "three": "^0.188.0",
-    "typescript": "^7.1.2"
+    "typescript": "^7.1.2",
+    "js-yaml": "^4.1.0"
   },
   "build": {
     "appId": "fr.cssmodelviewer.app",
@@ -70,6 +73,10 @@
       "artifactName": "CSS-Model-Viewer-Installation-${version}.${ext}",
       "deleteAppDataOnUninstall": false,
       "include": "build/installer.nsh"
+    },
+    "publish": {
+      "provider": "generic",
+      "url": "https://github.com/Noahbensalah/css-model-viewer-releases/releases/latest/download"
     }
   }
 }

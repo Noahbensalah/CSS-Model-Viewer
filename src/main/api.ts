@@ -19,6 +19,8 @@ export type Result<T> = { ok: true; value: T } | { ok: false; error: Failure };
 export type CopyPlace = 'documents' | 'jeu' | { folder: string };
 
 export interface DiscordOptions { enabled: boolean; /** Identifiant d'application Discord. */ appId: string; /** Nom du modèle à montrer, ou vide. */ model: string; /** Version personnelle : phrase choisie. */ status?: 'logiciel' | 'modele'; }
+/** « ready » : téléchargée et vérifiée, elle s'installera à la fermeture. */
+export interface UpdateState { step: 'none' | 'downloading' | 'ready'; version: string; }
 export type DiscordState = 'off' | 'no-id' | 'waiting' | 'connected' | 'bad-id';
 
 export interface TestRequest { files: { path: string; data: Uint8Array }[]; map: string; windowed: boolean; script: string; live: string; }
@@ -27,6 +29,9 @@ export interface Methods {
   gameMaps(): string[];
   setDiscord(options: Omit<DiscordOptions, 'appId'>): void;
   discordState(): DiscordState;
+  updateState(): UpdateState;
+  /** Redémarre pour installer la mise à jour ; refusé tant que des modifications ne sont pas enregistrées. */
+  installUpdate(): void;
   startTest(request: TestRequest): void;
   updateTest(live: string): void;
   start(): { settings: Settings; game: GameStatus; version: string; openFile: string | null };
@@ -64,4 +69,5 @@ export interface Bridge {
   pathForFile(file: File): string;
   onOpenFile(callback: (path: string) => void): void;
   onTestEnd(callback: () => void): void;
+  onUpdate(callback: (state: UpdateState) => void): void;
 }

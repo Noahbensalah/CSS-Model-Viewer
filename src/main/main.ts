@@ -1,5 +1,6 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, session, shell } from 'electron';
 import type { Dirent } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -13,6 +14,7 @@ import { GameTester } from './gameTest.ts';
 import { findModels, GameFiles } from './gameFiles.ts';
 import { SettingsStore } from './settings.ts';
 import { detectGame } from './steam.ts';
+import { Updates } from './updater.ts';
 
 let window: BrowserWindow | null = null;
 let settings: SettingsStore;
@@ -21,6 +23,7 @@ let gameReady: Promise<GameStatus>;
 let unsaved = false;
 let tester: GameTester;
 const discord = new DiscordPresence();
+const updates = new Updates((state) => window?.webContents.send('update', state));
 const COPY_MARK = 'css-model-viewer.txt';
 
 const modelArg = (argv: string[]): string | null => argv.slice(1).find((a) => /\.mdl$/i.test(a) && !a.startsWith('--')) ?? null;
@@ -38,8 +41,14 @@ async function connectGame(dir: string): Promise<GameStatus> {
 type Handlers = { [K in MethodName]: (...args: Parameters<Methods[K]>) => ReturnType<Methods[K]> | Promise<ReturnType<Methods[K]>> };
 
 const handlers: Handlers = {
-  setDiscord: (options) => discord.set({ ...options, appId: DISCORD_APP_ID }),
+  // Version publique : l'activité est toujours affichée, même si un ancien réglage la coupait.
+  setDiscord: (options) => discord.set({ ...options, ...(__PERSO__ ? {} : { enabled: true }), appId: DISCORD_APP_ID }),
   discordState: () => discord.state,
+  updateState: () => updates.state,
+  installUpdate() {
+    if (unsaved) throw new ModelError('Modifications non enregistrées', 'Enregistrez d’abord votre travail.', 'La mise à jour s’installera ensuite, à la fermeture du logiciel.');
+    setImmediate(() => updates.install());
+  },
   gameMaps: () => GameTester.maps(settings.data.gameDir),
   startTest: (request) => tester.start(settings.data.gameDir, request),
   updateTest: (live) => tester.update(settings.data.gameDir, live),
@@ -176,6 +185,12 @@ function createWindow(): void {
   void window.loadURL(page);
 }
 
+// Première ouverture de la version personnelle : elle reprend les réglages de l'ancienne version.
+if (__PERSO__) {
+  const own = path.join(app.getPath('userData'), 'reglages.json'), old = path.join(app.getPath('appData'), 'CSS Model Viewer', 'reglages.json');
+  try { if (!existsSync(own) && existsSync(old)) { mkdirSync(path.dirname(own), { recursive: true }); copyFileSync(old, own); } } catch { /* réglages par défaut */ }
+}
+
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', (_e, argv) => {
@@ -212,5 +227,6 @@ else {
       }
     });
     createWindow();
+    if (!__PERSO__ && app.isPackaged) updates.start();
   });
 }

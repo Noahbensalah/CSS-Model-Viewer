@@ -1,5 +1,5 @@
 /** Assemblage de l'interface et cycle de vie d'un modèle ouvert. */
-import { Bone, Box, Camera, CircleHelp, Clock, Copy, Crosshair, FolderOpen, FolderSearch, Folders, Gamepad2, HardHat, Library, Pause, Pencil, Play, Repeat, RotateCcw, Search, Settings2, SkipBack, SkipForward, Star, Store, Upload, type IconNode } from 'lucide';
+import { Bone, Box, Camera, CircleHelp, Clock, Copy, Crosshair, Download, FolderOpen, FolderSearch, Folders, Gamepad2, HardHat, Library, Pause, Pencil, Play, Repeat, RotateCcw, Search, Settings2, SkipBack, SkipForward, Star, Store, Upload, type IconNode } from 'lucide';
 import { AnimationPlayer } from '../animation/player.ts';
 import { PoseEvaluator } from '../animation/pose.ts';
 import { buildVirtualModel, SEQ_DELTA } from '../animation/virtualModel.ts';
@@ -7,13 +7,13 @@ import { ModelError } from '../core/errors.ts';
 import { loadModel, modelStats } from '../core/model.ts';
 import { refKey, refName, refPath } from '../core/provider.ts';
 import type { GameModel } from '../main/gameFiles.ts';
-import type { SavedModel } from '../main/api.ts';
+import type { SavedModel, UpdateState } from '../main/api.ts';
 import { Viewer, type Background, type DisplayMode, type Lighting, type Overlays, type ViewName } from '../render/viewer.ts';
 import { MaterialLibrary } from '../textures/materials.ts';
 import type { AppContext, OpenDocument } from './context.ts';
 import { Editor } from './editor.ts';
 import { EditSession } from './editSession.ts';
-import { confirmLeave, discordSettings, errorDialog, helpDialog, MOUSE_HELP, quickOpen, settingsDialog, tutorial } from './dialogs.ts';
+import { confirmLeave, discordSettings, errorDialog, helpDialog, MOUSE_HELP, quickOpen, settingsDialog, tutorial, updateDialog } from './dialogs.ts';
 import { h, icon, int, plural } from './dom.ts';
 import { css, Inspector } from './inspector.ts';
 import { call, provider } from './ipc.ts';
@@ -277,10 +277,11 @@ async function main(): Promise<void> {
   };
   new ResizeObserver(() => viewer.setTopInset(bar.offsetHeight + 10 > 20 ? bar.offsetHeight + 10 : 0)).observe(bar);
   stage.append(bar, tools.tools, tools.bar, home, h('div.stage-foot', null, stats, hint), loading);
+  const updateButton = h('button.update-button', { hidden: true }, icon(Download, 15), h('span'));
   const shell = h('div.shell', null,
     h('header.titlebar', null, h('button.brand', { title: 'Accueil', onclick: () => void closeModel() }, h('img', { src: 'icon.png', alt: '', width: 20, height: 20 }), 'CSS Model Viewer'),
       h('button.primary.open-button', { title: 'Ouvrir un modèle (Ctrl + O)', onclick: () => void app.openDialog() }, icon(FolderOpen, 16), 'Ouvrir un modèle'),
-      h('button.quick-button', { onclick: () => quickOpen(app) }, icon(Search, 15), h('span', null, 'Ouverture rapide'), h('kbd', null, 'Ctrl P'))),
+      h('button.quick-button', { onclick: () => quickOpen(app) }, icon(Search, 15), h('span', null, 'Ouverture rapide'), h('kbd', null, 'Ctrl P')), updateButton),
     rail, panel.el, splitter('Largeur de la bibliothèque', '--library', () => panel.el, 1, 200, 520), h('div.center', null, stage, timeline), splitter('Largeur du panneau de détails', '--inspector', () => inspector.el, -1, 280, 640), inspector.el);
   for (const p of ['--library', '--inspector']) if (typeof view[p] === 'number') shell.style.setProperty(p, `${view[p]}px`);
   document.getElementById('app')!.append(shell, toastEl);
@@ -288,6 +289,21 @@ async function main(): Promise<void> {
   const closeModel = async (): Promise<void> => {
     if (!(await mayLeave())) return;
     ticket++; loading.hidden = true; app.doc?.edit.dispose(); viewer.clear(); app.doc = null; editor.setActive(false); editChanged(); document.title = 'CSS Model Viewer'; refreshAll(); };
+  // ───────────── Mise à jour ─────────────
+
+  const installUpdate = async (): Promise<void> => {
+    await closeModel();
+    // Modèle toujours ouvert : l'utilisateur a préféré continuer.
+    if (!app.doc) await call('installUpdate').catch(app.fail);
+  };
+  const showUpdate = (u: UpdateState): void => {
+    updateButton.hidden = u.step === 'none'; updateButton.disabled = u.step !== 'ready';
+    updateButton.querySelector('span')!.textContent = u.step === 'ready' ? 'Mise à jour en attente' : 'Téléchargement de la mise à jour…';
+    updateButton.title = u.step === 'ready' ? `La version ${u.version} s’installera à la fermeture du logiciel` : `Version ${u.version}`;
+    updateButton.onclick = () => updateDialog(u.version, () => void installUpdate());
+  };
+  if (!__PERSO__) { window.bridge.onUpdate(showUpdate); void call('updateState').then(showUpdate, () => {}); }
+
   let shown: unknown = undefined;
   const refreshAll = (): void => {
     if (shown !== app.doc) { shown = app.doc; app.updateDiscord(); }

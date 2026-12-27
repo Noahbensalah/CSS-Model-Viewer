@@ -1,7 +1,7 @@
 /**
  * Essai complet sous Windows, avec une clé jetable : installe la version A, lui propose une mise à jour mal signée
  * (refusée), puis la version B bien signée (en attente, installée à la fermeture seulement). Vérifie aussi que la
- * version personnelle s'installe à côté. Attention : installe et désinstalle le logiciel ; réservé à une machine d'essai.
+ * version personnelle s'installe à côté (« --perso » : seulement cette partie). Attention : installe et désinstalle le logiciel ; réservé à une machine d'essai.
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
@@ -27,15 +27,16 @@ const build = (version) => {
   sh('npm run dist', { CLE_ESSAI: pub(good.publicKey) });
 };
 const publish = (key, folder) => { sh(`node scripts/publier.mjs --cle essai/${key}.pem --cle-publique ${pub((key === 'bonne' ? good : bad).publicKey)} --sans-ouvrir`); renameSync('publication', `essai/${folder}`); };
+const perso = process.argv.includes('--perso');
 try {
   build(A); cpSync(`release/CSS-Model-Viewer-Installation-${A}.exe`, 'essai/A.exe');
-  build(B); publish('mauvaise', 'refusee'); publish('bonne', 'acceptee');
+  if (!perso) { build(B); publish('mauvaise', 'refusee'); publish('bonne', 'acceptee'); }
 } finally { writeFileSync('package.json', original); }
 
 let served = 'refusee'; const hits = [];
 createServer((q, r) => { const f = path.join('essai', served, path.basename(q.url.split('?')[0])); hits.push(`${served}/${path.basename(f)}`); if (!existsSync(f)) { r.writeHead(404).end(); return; } r.end(readFileSync(f)); }).listen(PORT, '127.0.0.1').unref();
 
-const dir = path.join(process.env.LOCALAPPDATA, 'Programs', 'css-model-viewer'), exe = path.join(dir, 'CSS Model Viewer.exe');
+const dir = path.join(process.env.LOCALAPPDATA, 'Programs', 'CSS Model Viewer'), exe = path.join(dir, 'CSS Model Viewer.exe');
 const version = (f) => { try { return execFileSync('powershell', ['-NoProfile', '-Command', `(Get-Item -LiteralPath '${f}').VersionInfo.ProductVersion`]).toString().trim(); } catch { return ''; } };
 const running = (name) => execFileSync('tasklist', ['/FI', `IMAGENAME eq ${name}`]).toString().includes(name.slice(0, 20));
 
@@ -56,7 +57,7 @@ async function open(file, port) {
 }
 
 let failed = false;
-try {
+async function publicVersion() {
   execFileSync('essai/A.exe', ['/S']);
   await until(`version ${A} installée`, () => version(exe).startsWith(A));
 
@@ -92,23 +93,27 @@ try {
   await until(`bouton : version ${B}`, () => version(exe).startsWith(B));
   await until('bouton : logiciel relancé', () => running('CSS Model Viewer.exe'));
   execFileSync('taskkill', ['/F', '/IM', 'CSS Model Viewer.exe']);
-
-  // Version personnelle.
+}
+async function personalVersion() {
+  execFileSync('essai/A.exe', ['/S']);
+  await until('version publique installée', () => version(exe).startsWith(A));
+  let app = await open(exe, 9405); await app.close();
   const profile = path.join(process.env.APPDATA, 'CSS Model Viewer', 'reglages.json');
   const saved = JSON.parse(readFileSync(profile, 'utf8')); saved.tutorialDone = true; saved.folders = ['C:\\Windows']; writeFileSync(profile, JSON.stringify(saved));
   sh('npm run dist:perso');
   const { version: v } = JSON.parse(original);
   execFileSync(`release-perso/CSS-Model-Viewer-Perso-Installation-${v}-perso.exe`, ['/S']);
-  const own = path.join(process.env.LOCALAPPDATA, 'Programs', 'css-model-viewer-perso', 'CSS Model Viewer Perso.exe');
+  const own = path.join(process.env.LOCALAPPDATA, 'Programs', 'CSS Model Viewer Perso', 'CSS Model Viewer Perso.exe');
   await until('version perso installée', () => existsSync(own));
-  check('la version publique est toujours là', version(exe).startsWith(B));
-  const before = hits.length; app = await open(own, 9405);
+  check('la version publique est toujours là', version(exe).startsWith(A));
+  const before = hits.length; app = await open(own, 9406);
   const text = await app.settings();
   check('perso : choix « Je suis en train de » présent', text.includes('Je suis en train de') && text.includes('Développer le logiciel'));
   check('perso : anciens réglages repris', text.includes('C:\\Windows'));
   await sleep(9000);
   check('perso : aucune recherche de mise à jour', hits.length === before);
   await app.close();
-  console.log('\nTOUT EST BON');
-} catch (e) { failed = true; console.error('ÉCHEC', e, '\nRequêtes :', hits); console.log(`::error::${String(e.message).replace(/\n/g, ' ')}`); }
+}
+try { await (perso ? personalVersion() : publicVersion()); console.log('\nTOUT EST BON'); }
+catch (e) { failed = true; console.error('ÉCHEC', e, '\nRequêtes :', hits); console.log(`::error::${String(e.message).replace(/\n/g, ' ')}`); }
 process.exit(failed ? 1 : 0);
